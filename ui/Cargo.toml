@@ -37,6 +37,7 @@ tray-icon.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libcosmic = { workspace = true, features = ["xdg-portal"] }
+zbus.workspace = true
 
 
 [dev-dependencies]
