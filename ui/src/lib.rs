@@ -1037,23 +1037,23 @@ fn to_cosmic_theme(theme: &AppTheme) -> theme::Theme {
 
 impl<H: HardwareBridge> Ui<H> {
     fn update_hardware(&mut self) {
-        if let Err(e) = self.app_state.bridge.update() {
+        if let Err(e) = self.app_state.update.nodes_which_update_can_change(
+            &mut self.app_state.app_graph.nodes,
+            &mut self.app_state.bridge,
+        ) {
             error!("{e}");
-            return;
         }
+
         if let Err(e) = self.app_state.update.all(
             &mut self.app_state.app_graph.nodes,
             &mut self.app_state.bridge,
             self.app_state.dir_manager.settings().inactive,
         ) {
             error!("{e}");
-            return;
         }
 
-        if let Err(e) = self.app_state.update.nodes_which_update_can_change(
-            &mut self.app_state.app_graph.nodes,
-            &mut self.app_state.bridge,
-        ) {
+        // on Windows, this is done in background, so the values are ready for the next call
+        if let Err(e) = self.app_state.bridge.update() {
             error!("{e}");
         }
     }
