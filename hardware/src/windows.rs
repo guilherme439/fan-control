@@ -1,11 +1,10 @@
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    net::{Ipv4Addr, SocketAddr, TcpStream},
     path::PathBuf,
     process::{self},
     rc::Rc,
-    thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::Deserialize;
@@ -29,6 +28,8 @@ pub enum WindowsError {
     SpawnServer(std::io::Error, PathBuf),
     #[error("No connection was found")]
     NoConnectionFound,
+    #[error("The windows server stopped before the connection: {0}")]
+    ServerExited(process::ExitStatus),
     #[error("Failed to parse hardware struct: {0}")]
     JSONConfigParseError(#[from] serde_json::Error),
 }
@@ -69,60 +70,60 @@ fn spawn_windows_server() -> Result<std::process::Child> {
     }
 }
 
-fn try_connect() -> Result<TcpStream> {
-    const IP: &str = "127.0.0.1";
+/// The server uses the first free port from `DEFAULT_PORT`, and can take several seconds
+/// to listen on it, for example when Windows just started. So the first ports are tried
+/// again and again, with twice as many ports each time.
+fn try_connect(server: &mut process::Child) -> Result<TcpStream> {
     const DEFAULT_PORT: u16 = 55555;
+    const TIMEOUT: Duration = Duration::from_secs(120);
+
+    let start = Instant::now();
+    let mut nb_ports: u16 = 1;
+
+    loop {
+        for port in DEFAULT_PORT..=DEFAULT_PORT.saturating_add(nb_ports - 1) {
+            if let Ok(Some(status)) = server.try_wait() {
+                return Err(WindowsError::ServerExited(status));
+            }
+            if start.elapsed() > TIMEOUT {
+                return Err(WindowsError::NoConnectionFound);
+            }
+            if let Some(stream) = try_port(port) {
+                return Ok(stream);
+            }
+        }
+        nb_ports = nb_ports.saturating_mul(2);
+    }
+}
+
+/// Return the connection if the server is listening on this port
+fn try_port(port: u16) -> Option<TcpStream> {
     // need to have different values because
     // i think we can write the TcpSteam and
     // then read what we write
     const CHECK: &str = "fan-control-check";
     const CHECK_RESPONSE: &str = "fan-control-ok";
 
-    for i in 0..10 {
-        for port in DEFAULT_PORT..65535 {
-            match TcpStream::connect((IP, port)) {
-                Ok(mut stream) => {
-                    let write_buf = CHECK.as_bytes();
+    // without a timeout, Windows takes 2 seconds to refuse a connection to a closed port
+    const CONNECT_TIMEOUT: Duration = Duration::from_millis(100);
+    // the server accepts only one client, so giving up on it too early would be final
+    const RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
 
-                    if let Err(_e) = stream.write_all(write_buf) {
-                        continue;
-                    }
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).ok()?;
 
-                    let Ok(prev_timeout) = stream.read_timeout() else {
-                        continue;
-                    };
-                    if let Err(_e) = stream.set_read_timeout(Some(Duration::from_millis(10))) {
-                        continue;
-                    }
+    stream.write_all(CHECK.as_bytes()).ok()?;
 
-                    let mut read_buf = [0u8; CHECK_RESPONSE.len()];
-
-                    if let Err(_e) = stream.read_exact(&mut read_buf) {
-                        continue;
-                    }
-
-                    let Ok(str) = std::str::from_utf8(&read_buf) else {
-                        continue;
-                    };
-
-                    if str != CHECK_RESPONSE {
-                        continue;
-                    }
-
-                    if let Err(e) = stream.set_read_timeout(prev_timeout) {
-                        return Err(WindowsError::Io("can't set read timeout back".into(), e));
-                    }
-
-                    info!("Check passed for {IP}:{port}.");
-                    return Ok(stream);
-                }
-                Err(_) => continue,
-            }
-        }
-        thread::sleep(Duration::from_millis(50 * i))
+    stream.set_read_timeout(Some(RESPONSE_TIMEOUT)).ok()?;
+    let mut response = [0u8; CHECK_RESPONSE.len()];
+    stream.read_exact(&mut response).ok()?;
+    if response != CHECK_RESPONSE.as_bytes() {
+        return None;
     }
+    stream.set_read_timeout(None).ok()?;
 
-    Err(WindowsError::NoConnectionFound)
+    info!("Check passed for {address}.");
+    Some(stream)
 }
 
 fn read_hardware(stream: &TcpStream) -> Result<Hardware> {
@@ -295,8 +296,14 @@ impl WindowsBridge {
 
 impl HardwareBridge for WindowsBridge {
     fn new() -> crate::Result<Self> {
-        let process_handle = spawn_windows_server()?;
-        let stream = try_connect()?;
+        let mut process_handle = spawn_windows_server()?;
+        let stream = match try_connect(&mut process_handle) {
+            Ok(stream) => stream,
+            Err(e) => {
+                let _ = process_handle.kill();
+                return Err(e.into());
+            }
+        };
 
         let mut windows_bridge = WindowsBridge {
             process_handle,
