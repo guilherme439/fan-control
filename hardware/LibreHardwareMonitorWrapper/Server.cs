@@ -17,7 +17,9 @@ public enum Command
 public class Server
 {
     private const string Address = "127.0.0.1";
-    private const int DefaultPort = 55555;
+    // Same list as in windows.rs.
+    // They are far apart because Windows can reserve a hundred ports in a row.
+    private static readonly int[] Ports = [55555, 56555, 57555, 58555, 59555];
     private const string Check = "fan-control-check";
     private const string CheckResponse = "fan-control-ok";
     private readonly Socket _client;
@@ -92,8 +94,7 @@ public class Server
 
     private static void StartServer(Socket listener)
     {
-        var p = DefaultPort;
-        for (; p <= 65535; p++)
+        foreach (var p in Ports)
         {
             try
             {

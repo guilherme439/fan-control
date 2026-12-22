@@ -72,30 +72,27 @@ fn spawn_windows_server() -> Result<std::process::Child> {
     }
 }
 
-/// The server uses the first free port from `DEFAULT_PORT`, and can take several seconds
-/// to listen on it, for example when Windows just started. So the first ports are tried
-/// again and again, with twice as many ports each time.
+/// The ports the server can use, in order. Same list as in Server.cs.
+/// They are far apart because Windows can reserve a hundred ports in a row.
+const PORTS: [u16; 5] = [55555, 56555, 57555, 58555, 59555];
+
+/// The server can take several seconds to listen, for example when Windows just started,
+/// so its ports are tried until it does.
 fn try_connect(server: &mut process::Child) -> Result<TcpStream> {
-    const DEFAULT_PORT: u16 = 55555;
     const TIMEOUT: Duration = Duration::from_secs(120);
 
     let start = Instant::now();
-    let mut nb_ports: u16 = 1;
 
-    loop {
-        for port in DEFAULT_PORT..=DEFAULT_PORT.saturating_add(nb_ports - 1) {
-            if let Ok(Some(status)) = server.try_wait() {
-                return Err(WindowsError::ServerExited(status));
-            }
-            if start.elapsed() > TIMEOUT {
-                return Err(WindowsError::NoConnectionFound);
-            }
-            if let Some(stream) = try_port(port) {
-                return Ok(stream);
-            }
+    while start.elapsed() < TIMEOUT {
+        if let Some(stream) = PORTS.into_iter().find_map(try_port) {
+            return Ok(stream);
         }
-        nb_ports = nb_ports.saturating_mul(2);
+        if let Ok(Some(status)) = server.try_wait() {
+            return Err(WindowsError::ServerExited(status));
+        }
     }
+
+    Err(WindowsError::NoConnectionFound)
 }
 
 /// Return the connection if the server is listening on this port
