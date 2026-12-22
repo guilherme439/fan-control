@@ -83,7 +83,7 @@ _ = Task.Run(async () =>
 {
     try
     {
-        await hardwareManager.SearchMotherboardChip(updateCts.Token);
+        await hardwareManager.SearchMissingHardware(updateCts.Token);
     }
     catch (OperationCanceledException)
     {
@@ -91,7 +91,7 @@ _ = Task.Run(async () =>
     }
     catch (Exception e)
     {
-        Logger.Error("Can't search the motherboard chip: " + e.Message);
+        Logger.Error("Can't search the missing hardware: " + e.Message);
     }
 });
 
