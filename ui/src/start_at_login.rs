@@ -9,40 +9,78 @@ pub use macos::start_at_login;
 
 #[cfg(target_os = "windows")]
 mod windows {
-    use std::{env, fs, path::Path};
+    use std::{env, fs, os::windows::process::CommandExt, process::Command};
 
+    use anyhow::bail;
     use data::dir_manager::DirManager;
     use directories::BaseDirs;
 
-    fn create_shortcut(lnk: &Path) -> anyhow::Result<()> {
-        let target = env::current_exe()?;
+    const TASK_NAME: &str = "fan-control";
 
-        mslnk::ShellLink::new(target)?.create_lnk(lnk)?;
+    fn run_schtasks(args: &[&str]) -> anyhow::Result<()> {
+        let output = Command::new("schtasks")
+            .args(args)
+            // no console poping
+            .creation_flags(0x08000000)
+            .output()?;
 
+        if !output.status.success() {
+            bail!("{}", String::from_utf8_lossy(&output.stderr));
+        }
         Ok(())
     }
 
-    fn remove_shortcut(lnk: &Path) -> anyhow::Result<()> {
-        fs::remove_file(lnk)?;
-        Ok(())
+    fn create_task() -> anyhow::Result<()> {
+        let exe = env::current_exe()?;
+        let exe = exe.to_string_lossy().replace('&', "&amp;");
+        let task = include_str!("../../res/windows/start_at_login.xml").replace("{exe}", &exe);
+
+        let task_path = env::temp_dir().join("fan-control-start-at-login.xml");
+        fs::write(&task_path, task)?;
+        let result = run_schtasks(&[
+            "/Create",
+            "/F",
+            "/TN",
+            TASK_NAME,
+            "/XML",
+            &task_path.to_string_lossy(),
+        ]);
+        fs::remove_file(&task_path)?;
+        result
     }
 
-    pub fn start_at_login(start_at_login: bool, config: &mut DirManager) {
+    fn remove_task() -> anyhow::Result<()> {
+        run_schtasks(&["/Delete", "/F", "/TN", TASK_NAME])
+    }
+
+    // Used before the task. Windows ignores it, because fan-control needs admin rights:
+    // https://learn.microsoft.com/en-us/archive/blogs/uac/elevations-are-now-blocked-in-the-users-logon-path
+    fn remove_old_shortcut() {
         let dirs = BaseDirs::new().unwrap();
         let file_path = dirs
             .data_dir()
             .join("Microsoft/Windows/Start Menu/Programs/Startup/fan-control.lnk");
 
+        if file_path.exists()
+            && let Err(e) = fs::remove_file(file_path)
+        {
+            error!("can't remove shortcut: {e}");
+        }
+    }
+
+    pub fn start_at_login(start_at_login: bool, config: &mut DirManager) {
+        remove_old_shortcut();
+
         if start_at_login {
-            if let Err(e) = create_shortcut(&file_path) {
-                error!("can't create shortcut: {e}");
+            if let Err(e) = create_task() {
+                error!("can't create task: {e}");
                 config.update_settings(|s| s.start_at_login = false);
             } else {
                 config.update_settings(|s| s.start_at_login = true);
             }
         } else {
-            if let Err(e) = remove_shortcut(&file_path) {
-                error!("can't remove shortcut: {e}");
+            if let Err(e) = remove_task() {
+                error!("can't remove task: {e}");
             }
             config.update_settings(|s| s.start_at_login = false);
         }
