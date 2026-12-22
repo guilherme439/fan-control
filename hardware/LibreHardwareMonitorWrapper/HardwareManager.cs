@@ -27,8 +27,7 @@ public class HardwareManager
         _hardwareResearcher.Update();
     }
 
-    // The chip which controls the fans of the motherboard is sometimes not found at startup.
-    // In this case, search it again for 2 minutes.
+    // The chip which controls the fans is sometimes not found at startup
     public async Task SearchMotherboardChip(CancellationToken token)
     {
         for (var i = 1; i <= NbMotherboardSearch && !_hardwareResearcher.IsMotherboardChipFound(); i++)
@@ -61,7 +60,6 @@ public class HardwareManager
         _hasNewHardware = true;
     }
 
-    // Return true only once for each change
     public bool HasNewHardware()
     {
         if (!_hasNewHardware) return false;
