@@ -3,8 +3,8 @@ name: CI
 on:
   workflow_dispatch:
   workflow_call:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [develop]
 
 concurrency:
   group: ${{ github.ref }}-${{ github.workflow }}
