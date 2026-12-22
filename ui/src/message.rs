@@ -46,6 +46,7 @@ pub enum SettingsMsg {
     Inactive(bool),
     StartMinimized(bool),
     CloseToBackground(bool),
+    ReloadConfig(bool),
 }
 
 #[derive(Debug, Clone)]

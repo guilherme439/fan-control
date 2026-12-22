@@ -69,6 +69,12 @@ pub fn settings_drawer(dir_manager: &DirManager) -> Element<'_, AppMsg> {
                         AppMsg::Settings(SettingsMsg::CloseToBackground(b))
                     }),
             )
+            .add(
+                widget::settings::item::builder(fl!("reload_config"))
+                    .toggler(dir_manager.settings().reload_config, |b| {
+                        AppMsg::Settings(SettingsMsg::ReloadConfig(b))
+                    }),
+            )
             .into(),
     ])
     .into()

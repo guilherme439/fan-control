@@ -88,6 +88,7 @@ cargo-packager-resource-resolver = { version = "0.1", features = [
     "auto-detect-format",
 ] }
 pretty_assertions = "1"
+notify = "8"
 anyhow = "1"
 fslock = "0.2"
 tray-icon = "0.24"

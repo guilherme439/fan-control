@@ -48,7 +48,11 @@ impl Config {
         let mut config = Config::default();
         for node in app_graph.nodes.values() {
             match &node.node_type {
-                node::NodeType::Control(control) => config.controls.push(control.clone()),
+                node::NodeType::Control(control) => config.controls.push(Control {
+                    // only one ref in all controls
+                    control_h: None,
+                    ..control.clone()
+                }),
                 node::NodeType::Fan(fan) => config.fans.push(fan.clone()),
                 node::NodeType::Temp(temp) => config.temps.push(temp.clone()),
                 node::NodeType::CustomTemp(custom_temp) => {

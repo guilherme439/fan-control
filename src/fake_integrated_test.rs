@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
@@ -33,6 +34,8 @@ fn test_config() {
         app_graph,
         update: Update::new(),
         bridge,
+        saved_config: None,
+        config_watcher: Default::default(),
     };
 
     run(app_state)
@@ -87,4 +90,66 @@ fn run<H: HardwareBridge>(mut app_state: AppState<H>) {
         debug!("\n");
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[test]
+fn test_reload_config() {
+    init_test_logging();
+
+    let dir = std::env::temp_dir().join("fan-control-test-reload-config");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.toml");
+
+    let write = |content: &str| {
+        // like the editors that replace the file
+        fs::write(dir.join("tmp"), content).unwrap();
+        fs::rename(dir.join("tmp"), &path).unwrap();
+    };
+    let flat = |value: u16| format!("[[Flat]]\nname = \"flat\"\nvalue = {value}\n");
+
+    write(&flat(10));
+
+    let dir_manager = DirManager::new(&Some(dir.clone()), &Some("test".into()));
+    let bridge = hardware::fake_hardware::FakeHardwareBridge::new().unwrap();
+    let app_graph = AppGraph::from_config(dir_manager.get_config().unwrap(), bridge.hardware());
+
+    let mut app_state = AppState {
+        dir_manager,
+        app_graph,
+        update: Update::new(),
+        bridge,
+        saved_config: None,
+        config_watcher: Default::default(),
+    };
+    app_state.set_config_saved();
+
+    assert!(!reload(&mut app_state));
+
+    write(&flat(20));
+    assert!(reload(&mut app_state));
+    assert_eq!(flat_value(&mut app_state), &mut 20);
+
+    write("not a config");
+    assert!(!reload(&mut app_state));
+
+    // unsaved edits are kept
+    *flat_value(&mut app_state) = 30;
+    write(&flat(40));
+    assert!(!reload(&mut app_state));
+    assert_eq!(flat_value(&mut app_state), &mut 30);
+
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+fn reload<H: HardwareBridge>(app_state: &mut AppState<H>) -> bool {
+    (0..20).any(|_| {
+        thread::sleep(Duration::from_millis(50));
+        app_state.reload_config()
+    })
+}
+
+fn flat_value<H: HardwareBridge>(app_state: &mut AppState<H>) -> &mut u16 {
+    let node = app_state.app_graph.nodes.values_mut().next().unwrap();
+    &mut node.node_type.unwrap_flat_mut().value
 }
