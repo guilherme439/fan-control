@@ -43,6 +43,7 @@ pub enum SettingsMsg {
     StartAtLogin(bool),
     Inactive(bool),
     StartMinimized(bool),
+    ReloadConfig(bool),
 }
 
 #[derive(Debug, Clone)]

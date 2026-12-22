@@ -26,6 +26,7 @@ update_delay_value = { $value } ms
 start_at_login = Start at login
 inactive = Disable all controls
 start_minimized = Start minimized
+reload_config = Reload the config when its file changes
 
 # Add item description
 add_item = Add an item
