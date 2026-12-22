@@ -10,13 +10,13 @@ use std::{
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 
 #[derive(Default)]
-pub struct ConfigWatcher {
+pub struct FileWatcher {
     path: Option<PathBuf>,
     watcher: Option<RecommendedWatcher>,
     changed: Arc<AtomicBool>,
 }
 
-impl ConfigWatcher {
+impl FileWatcher {
     /// Return true if the file at this path changed since the last call
     pub fn has_changed(&mut self, path: Option<PathBuf>) -> bool {
         if self.path != path {
@@ -34,7 +34,7 @@ impl ConfigWatcher {
 }
 
 fn watch(path: &Path, changed: Arc<AtomicBool>) -> notify::Result<RecommendedWatcher> {
-    // the config can be a symlink
+    // the file can be a symlink
     let path = fs::canonicalize(path)?;
     let dir = path.parent().unwrap().to_path_buf();
 

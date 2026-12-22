@@ -6,15 +6,15 @@ pub mod localize;
 
 pub mod app_graph;
 pub mod config;
-pub mod config_watcher;
 pub mod dir_manager;
+pub mod file_watcher;
 pub mod id;
 pub mod node;
 pub mod settings;
 pub mod update;
 pub mod utils;
 
-use crate::{app_graph::AppGraph, config::Config, config_watcher::ConfigWatcher};
+use crate::{app_graph::AppGraph, config::Config, file_watcher::FileWatcher};
 use hardware::HardwareBridge;
 use update::Update;
 
@@ -27,7 +27,7 @@ pub struct AppState<H: HardwareBridge> {
     pub update: Update,
     /// None if the config was loaded with unsaved edits
     pub saved_config: Option<Config>,
-    pub config_watcher: ConfigWatcher,
+    pub config_watcher: FileWatcher,
 }
 
 impl<H: HardwareBridge> AppState<H> {
