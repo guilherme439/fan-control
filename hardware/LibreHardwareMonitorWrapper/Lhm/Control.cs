@@ -4,11 +4,15 @@ namespace LibreHardwareMonitorWrapper.Lhm;
 
 public class Control : BaseHardware
 {
-    private const int MaxRetries = 2;
+    // The fan obeys when its value is this close to the one we set, in percentage
+    private const int Tolerance = 2;
+    // How many times in a row the fan can disobey before we force the write
+    private const int Patience = 5;
+    private const int MaxForcedWrites = 2;
 
     private readonly ISensor _mSensor;
     private bool _isSetSpeed;
-    private int _nbRetries;
+    private int _nbDisobeyed;
     private int _nbBusy;
     private DateTime _lastBusyLog;
 
@@ -24,7 +28,8 @@ public class Control : BaseHardware
         if (_mSensor.Value != null) temp = (double)_mSensor.Value;
         temp = Math.Round(temp);
 
-        if (_isSetSpeed && (int)temp == (int)_mSensor.Control.SoftwareValue) _nbRetries = 0;
+        var isObeying = _isSetSpeed && Math.Abs(temp - _mSensor.Control.SoftwareValue) <= Tolerance;
+        if (isObeying) _nbDisobeyed = 0;
 
         return (int)temp;
     }
@@ -43,27 +48,29 @@ public class Control : BaseHardware
 
     public void SetSpeed(int value)
     {
-        if (_isSetSpeed && value == (int)_mSensor.Control.SoftwareValue)
+        var isSameValue = _isSetSpeed && value == (int)_mSensor.Control.SoftwareValue;
+        if (isSameValue)
         {
-            if (_nbRetries >= MaxRetries) return;
-            _nbRetries += 1;
-
-            // Lhm can lose a value when the chip is busy, and then ignores it because it didn't change.
-            // After SetDefault, it always writes it.
-            Logger.Info("Set control again: " + Name + " = " + value);
-            _mSensor.Control.SetDefault();
-        }
-        else
-        {
-            _nbRetries = 0;
+            _nbDisobeyed += 1;
+            if (_nbDisobeyed % Patience == 0 && _nbDisobeyed <= Patience * MaxForcedWrites) ForceWrite(value);
+            return;
         }
 
+        _nbDisobeyed = 0;
         LogIfChipIsBusy(value);
-
         _mSensor.Control.SetSoftware(value);
         _isSetSpeed = true;
 
         Logger.Debug("Set control: " + Name + " = " + value);
+    }
+
+    // Lhm loses a value when the chip is busy, and then ignores the same value.
+    // Giving the fan back to the BIOS first forces lhm to write it again.
+    private void ForceWrite(int value)
+    {
+        Logger.Info("Force control: " + Name + " = " + value);
+        _mSensor.Control.SetDefault();
+        _mSensor.Control.SetSoftware(value);
     }
 
     // At most one log per minute, with the number of times it happened
