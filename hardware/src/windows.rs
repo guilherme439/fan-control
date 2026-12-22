@@ -71,7 +71,6 @@ fn spawn_windows_server(port: u16) -> Result<std::process::Child> {
     }
 }
 
-/// Listen on a free port chosen by Windows, and return this port
 fn listen_for_server() -> io::Result<(TcpListener, u16)> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     listener.set_nonblocking(true)?;
@@ -79,8 +78,7 @@ fn listen_for_server() -> io::Result<(TcpListener, u16)> {
     Ok((listener, port))
 }
 
-/// Wait for the server to connect. It can take several seconds,
-/// for example when Windows just started.
+/// The server can take several seconds to connect when Windows just started
 fn wait_for_server(listener: &TcpListener, server: &mut process::Child) -> Result<TcpStream> {
     const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -108,7 +106,6 @@ fn wait_for_server(listener: &TcpListener, server: &mut process::Child) -> Resul
     Err(WindowsError::NoConnectionFound)
 }
 
-/// Check that the server is on the other side, and not another program
 fn check_server(mut stream: TcpStream) -> io::Result<TcpStream> {
     // need to have different values because
     // i think we can write the TcpSteam and

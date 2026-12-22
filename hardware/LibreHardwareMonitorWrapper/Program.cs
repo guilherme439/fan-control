@@ -114,7 +114,6 @@ return 0;
 
 
 
-// fan-control listens on this port
 int GetPort()
 {
     const string prefix = "--port=";
