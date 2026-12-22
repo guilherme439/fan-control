@@ -128,6 +128,7 @@ fn try_run() -> Result<()> {
         update: Update::new(),
         saved_config: None,
         config_watcher: Default::default(),
+        settings_watcher: Default::default(),
     };
 
     if !has_unsaved_edits {

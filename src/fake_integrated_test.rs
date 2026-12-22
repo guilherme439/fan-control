@@ -36,6 +36,7 @@ fn test_config() {
         bridge,
         saved_config: None,
         config_watcher: Default::default(),
+        settings_watcher: Default::default(),
     };
 
     run(app_state)
@@ -120,6 +121,7 @@ fn test_reload_config() {
         bridge,
         saved_config: None,
         config_watcher: Default::default(),
+        settings_watcher: Default::default(),
     };
     app_state.mark_config_as_saved();
 
@@ -137,6 +139,13 @@ fn test_reload_config() {
     replace_config(&flat(40));
     assert!(!reload(&mut app_state));
     assert_eq!(flat_value(&mut app_state), &mut 30);
+
+    // another config is selected in the settings file
+    fs::write(dir.join("other.toml"), flat(50)).unwrap();
+    fs::write(dir.join("settings.toml"), "current_config = \"other\"").unwrap();
+    assert!(reload(&mut app_state));
+    assert_eq!(flat_value(&mut app_state), &mut 50);
+    assert!(app_state.dir_manager.config_names.contains("other"));
 
     fs::remove_dir_all(&dir).unwrap();
 }

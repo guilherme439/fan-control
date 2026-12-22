@@ -6,15 +6,15 @@ pub mod localize;
 
 pub mod app_graph;
 pub mod config;
-pub mod config_watcher;
 pub mod dir_manager;
+pub mod file_watcher;
 pub mod id;
 pub mod node;
 pub mod settings;
 pub mod update;
 pub mod utils;
 
-use crate::{app_graph::AppGraph, config::Config, config_watcher::ConfigWatcher};
+use crate::{app_graph::AppGraph, config::Config, file_watcher::FileWatcher};
 use hardware::HardwareBridge;
 use update::Update;
 
@@ -27,7 +27,8 @@ pub struct AppState<H: HardwareBridge> {
     pub update: Update,
     /// None if the config was loaded with unsaved edits
     pub saved_config: Option<Config>,
-    pub config_watcher: ConfigWatcher,
+    pub config_watcher: FileWatcher,
+    pub settings_watcher: FileWatcher,
 }
 
 impl<H: HardwareBridge> AppState<H> {
@@ -45,15 +46,38 @@ impl<H: HardwareBridge> AppState<H> {
         self.mark_config_as_saved();
     }
 
+    /// Return true if another config was selected in the settings file
+    fn follow_selected_config(&mut self) -> bool {
+        match self.dir_manager.change_config_from_settings_file() {
+            Ok(Some(config)) => {
+                self.apply_saved_config(config);
+                info!("config changed from the settings file");
+                true
+            }
+            Ok(None) => false,
+            Err(e) => {
+                warn!("can't change config from the settings file: {e}");
+                false
+            }
+        }
+    }
+
     /// Return true if the config changed on disk and was reloaded
     pub fn reload_config(&mut self) -> bool {
-        let path = if self.dir_manager.settings().reload_config {
-            self.dir_manager.current_config_path()
+        let (config_path, settings_path) = if self.dir_manager.settings().reload_config {
+            (
+                self.dir_manager.current_config_path(),
+                Some(self.dir_manager.settings_file_path()),
+            )
         } else {
-            None
+            (None, None)
         };
 
-        if !self.config_watcher.has_changed(path) {
+        if self.settings_watcher.has_changed(settings_path) && self.follow_selected_config() {
+            return true;
+        }
+
+        if !self.config_watcher.has_changed(config_path) {
             return false;
         }
 
