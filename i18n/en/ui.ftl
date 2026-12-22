@@ -27,7 +27,7 @@ start_at_login = Start at login
 inactive = Disable all controls
 start_minimized = Start minimized
 close_to_background = Send to the background on close
-reload_config = Reload the config when its file changes
+reload_config = Reload config on file change
 
 # Add item description
 add_item = Add an item
