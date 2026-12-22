@@ -37,6 +37,11 @@ mod windows {
         let exe = env::current_exe()?;
         let exe = exe.to_string_lossy().replace('&', "&amp;");
         let task = include_str!("../../res/windows/start_at_login.xml").replace("{exe}", &exe);
+        // schtasks breaks the accents of a path in UTF-8
+        let task: Vec<u8> = format!("\u{feff}{task}")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
 
         let task_path = env::temp_dir().join("fan-control-start-at-login.xml");
         fs::write(&task_path, task)?;
