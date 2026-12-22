@@ -354,7 +354,8 @@ impl ConfigNames {
                 continue;
             };
 
-            let Ok(metadata) = file.metadata() else {
+            // unlike DirEntry::metadata, this follows symlinks
+            let Ok(metadata) = fs::metadata(file.path()) else {
                 continue;
             };
 
