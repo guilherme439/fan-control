@@ -7,8 +7,8 @@ namespace LibreHardwareMonitorWrapper;
 
 public class HardwareManager
 {
-    private const int NbMotherboardSearch = 24;
-    private static readonly TimeSpan MotherboardSearchDelay = TimeSpan.FromSeconds(5);
+    private const int NbSearch = 24;
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromSeconds(5);
 
     private volatile List<BaseHardware> _hardwareList;
     private volatile bool _hasNewHardware;
@@ -20,6 +20,20 @@ public class HardwareManager
     {
         _hardwareResearcher.Start();
         _hardwareList = _hardwareResearcher.GetHardwareList();
+        LogHardwareList();
+    }
+
+    private void LogHardwareList()
+    {
+        var nbControl = _hardwareList.Count(h => h.Type == HardwareType.Control);
+        var nbFan = _hardwareList.Count(h => h.Type == HardwareType.Fan);
+        var nbTemp = _hardwareList.Count(h => h.Type == HardwareType.Temp);
+        Logger.Info("Control: " + nbControl + ", Fans: " + nbFan + ", Temps: " + nbTemp);
+
+        foreach (var h in _hardwareList)
+        {
+            Logger.Debug(h.Type + ": " + h.Name);
+        }
     }
 
     public void Update()
@@ -27,19 +41,16 @@ public class HardwareManager
         _hardwareResearcher.Update();
     }
 
-    // The chip which controls the fans is sometimes not found at startup
-    public async Task SearchMotherboardChip(CancellationToken token)
+    // Lhm can miss some hardware at startup, when another program is using it
+    public async Task SearchMissingHardware(CancellationToken token)
     {
-        for (var i = 1; i <= NbMotherboardSearch && !_hardwareResearcher.IsMotherboardChipFound(); i++)
+        for (var i = 0; i < NbSearch; i++)
         {
-            await Task.Delay(MotherboardSearchDelay, token);
-            _hardwareResearcher.ReloadMotherboard();
+            await Task.Delay(SearchDelay, token);
 
-            if (_hardwareResearcher.IsMotherboardChipFound())
-            {
-                Logger.Info("Motherboard chip found after " + i + " more searches");
-                AddNewHardware();
-            }
+            if (!_hardwareResearcher.IsMotherboardChipFound()) _hardwareResearcher.ReloadMotherboard();
+
+            AddNewHardware();
         }
     }
 
@@ -54,7 +65,10 @@ public class HardwareManager
 
             hardware.Index = hardwareList.Count;
             hardwareList.Add(hardware);
+            Logger.Info("New hardware found: " + hardware.Id);
         }
+
+        if (hardwareList.Count == _hardwareList.Count) return;
 
         _hardwareList = hardwareList;
         _hasNewHardware = true;
