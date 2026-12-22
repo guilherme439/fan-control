@@ -4,13 +4,11 @@ namespace LibreHardwareMonitorWrapper.Lhm;
 
 public class Control : BaseHardware
 {
-    private const int MaxRetries = 3;
-    // The client can send the same value twice, because it reads the fans before setting them
-    private const int RepeatsBeforeRetry = 3;
+    private const int MaxRetries = 2;
 
     private readonly ISensor _mSensor;
     private bool _isSetSpeed;
-    private int _nbRepeats;
+    private int _nbRetries;
     private int _nbBusy;
     private DateTime _lastBusyLog;
 
@@ -26,7 +24,7 @@ public class Control : BaseHardware
         if (_mSensor.Value != null) temp = (double)_mSensor.Value;
         temp = Math.Round(temp);
 
-        if (_isSetSpeed && (int)temp == (int)_mSensor.Control.SoftwareValue) _nbRepeats = 0;
+        if (_isSetSpeed && (int)temp == (int)_mSensor.Control.SoftwareValue) _nbRetries = 0;
 
         return (int)temp;
     }
@@ -47,8 +45,8 @@ public class Control : BaseHardware
     {
         if (_isSetSpeed && value == (int)_mSensor.Control.SoftwareValue)
         {
-            _nbRepeats += 1;
-            if (_nbRepeats % RepeatsBeforeRetry != 0 || _nbRepeats > MaxRetries * RepeatsBeforeRetry) return;
+            if (_nbRetries >= MaxRetries) return;
+            _nbRetries += 1;
 
             // Lhm can lose a value when the chip is busy, and then ignores it because it didn't change.
             // After SetDefault, it always writes it.
@@ -57,7 +55,7 @@ public class Control : BaseHardware
         }
         else
         {
-            _nbRepeats = 0;
+            _nbRetries = 0;
         }
 
         LogIfChipIsBusy(value);

@@ -30,12 +30,14 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
     display_info(app_state.dir_manager.settings(), current_config);
 
     loop {
-        if let Err(e) = app_state.bridge.update() {
-            error!("{e}");
-            break;
-        }
-
         app_state.refresh_hardware();
+
+        if let Err(e) = app_state
+            .update
+            .nodes_which_update_can_change(&mut app_state.app_graph.nodes, &mut app_state.bridge)
+        {
+            error!("{e}");
+        }
 
         if let Err(e) = app_state.update.optimized(
             &mut app_state.app_graph.nodes,
@@ -44,6 +46,11 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
             app_state.dir_manager.settings().inactive,
         ) {
             error!("{e}");
+        }
+
+        if let Err(e) = app_state.bridge.update() {
+            error!("{e}");
+            break;
         }
 
         let settings_update_delay =
