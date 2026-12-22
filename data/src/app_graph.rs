@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, rc::Rc};
 
 use hardware::Hardware;
 
@@ -143,6 +143,39 @@ impl AppGraph {
         for control in config.controls {
             let node = control.to_node(self, hardware);
             self.insert_node(node);
+        }
+    }
+
+    /// Link the nodes to the new hardware list.
+    /// The nodes keep the id of their hardware when it is missing.
+    pub fn update_hardware(&mut self, hardware: &Hardware) {
+        for node in self.nodes.values_mut() {
+            match &mut node.node_type {
+                NodeType::Control(control) => {
+                    // a control can be used by only one node
+                    control.control_h = hardware
+                        .controls
+                        .iter()
+                        .find(|h| control.hardware_id.as_ref() == Some(&h.hardware_id))
+                        .filter(|h| Rc::strong_count(h) == 1)
+                        .cloned();
+                }
+                NodeType::Fan(fan) => {
+                    fan.fan_h = hardware
+                        .fans
+                        .iter()
+                        .find(|h| fan.hardware_id.as_ref() == Some(&h.hardware_id))
+                        .cloned();
+                }
+                NodeType::Temp(temp) => {
+                    temp.temp_h = hardware
+                        .temps
+                        .iter()
+                        .find(|h| temp.hardware_id.as_ref() == Some(&h.hardware_id))
+                        .cloned();
+                }
+                _ => {}
+            }
         }
     }
 

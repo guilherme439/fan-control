@@ -79,6 +79,22 @@ if (!isServerStarted || !isHardwareManagerStarted)
 
 var updateCts = new CancellationTokenSource();
 
+_ = Task.Run(async () =>
+{
+    try
+    {
+        await hardwareManager.SearchMotherboardChip(updateCts.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        // the server is stopping
+    }
+    catch (Exception e)
+    {
+        Logger.Error("Can't search the motherboard chip: " + e.Message);
+    }
+});
+
 try
 {
     Logger.Info("Start waiting for commands");

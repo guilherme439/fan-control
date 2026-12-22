@@ -139,7 +139,6 @@ impl ToNode for Control {
                             "Control to Node, hardware id \"{}\" was not found for {}. Fall back: hardware not used.",
                             hardware_id, self.name
                         );
-                        self.hardware_id.take();
                         self.control_h.take();
                     }
                 }

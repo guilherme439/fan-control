@@ -35,6 +35,8 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
             break;
         }
 
+        app_state.refresh_hardware();
+
         if let Err(e) = app_state.update.optimized(
             &mut app_state.app_graph.nodes,
             &app_state.app_graph.root_nodes,

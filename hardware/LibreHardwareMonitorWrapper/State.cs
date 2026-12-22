@@ -22,7 +22,7 @@ public abstract class BaseHardware
 
     public string Id { get; }
     public string Name { get; }
-    public int Index { get; }
+    public int Index { get; set; }
     public HardwareType Type { get; }
     public string Info { get; }
 }

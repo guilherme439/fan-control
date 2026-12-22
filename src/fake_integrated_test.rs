@@ -5,9 +5,10 @@ use std::time::Duration;
 use crate::args::Args;
 use crate::integrated_test::init_test_logging;
 use data::app_graph::AppGraph;
+use data::config::Config;
 use data::dir_manager::DirManager;
 use data::{AppState, update::Update};
-use hardware::HardwareBridge;
+use hardware::{Hardware, HardwareBridge};
 
 #[test]
 fn test_config() {
@@ -35,6 +36,36 @@ fn test_config() {
     };
 
     run(app_state)
+}
+
+#[test]
+fn test_missing_hardware() {
+    init_test_logging();
+
+    let dir_manager = DirManager::new(
+        &Some(PathBuf::from("./configs-examples")),
+        &Some("fake".into()),
+    );
+    let config = dir_manager.get_config().unwrap();
+    let bridge = hardware::fake_hardware::FakeHardwareBridge::new().unwrap();
+
+    let is_control1_valid = |app_graph: &AppGraph| {
+        app_graph
+            .nodes
+            .values()
+            .find(|node| node.name() == "control1")
+            .unwrap()
+            .node_type
+            .is_valid()
+    };
+
+    let mut app_graph = AppGraph::from_config(config.clone(), &Hardware::default());
+    assert!(!is_control1_valid(&app_graph));
+    assert_eq!(Config::from_app_graph(&app_graph), config);
+
+    app_graph.update_hardware(bridge.hardware());
+    assert!(is_control1_valid(&app_graph));
+    assert_eq!(Config::from_app_graph(&app_graph), config);
 }
 
 fn run<H: HardwareBridge>(mut app_state: AppState<H>) {
