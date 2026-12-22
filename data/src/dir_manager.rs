@@ -164,7 +164,7 @@ impl DirManager {
         }
     }
 
-    fn settings_file_path(&self) -> PathBuf {
+    pub fn settings_file_path(&self) -> PathBuf {
         self.config_dir_path.join(SETTINGS_FILENAME)
     }
 
@@ -313,6 +313,27 @@ impl DirManager {
                 Ok(None)
             }
         }
+    }
+
+    /// Return the config if another one was selected in the settings file
+    pub fn change_config_from_settings_file(&mut self) -> Result<Option<Config>> {
+        let settings = deserialize::<Settings>(&self.settings_file_path())?;
+
+        let Some(selected_config) = settings.current_config else {
+            return Ok(None);
+        };
+
+        if self.settings.current_config.as_ref() == Some(&selected_config) {
+            return Ok(None);
+        }
+
+        let config = self.change_config(Some(selected_config.clone()))?;
+
+        if !self.config_names.contains(&selected_config) {
+            self.config_names.add(&selected_config);
+        }
+
+        Ok(config.map(|(_, config)| config))
     }
 
     /// Return true if it's the current config whitch has been removed

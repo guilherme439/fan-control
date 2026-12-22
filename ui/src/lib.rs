@@ -956,6 +956,8 @@ impl<H: HardwareBridge> Ui<H> {
         }
 
         self.nodes_c = NodesC::new(self.app_state.app_graph.nodes.values());
+        self.reload_nav_bar_model();
+        self.update_tray_state();
 
         // the node of the window no longer exists
         match self.graph_window.take() {
