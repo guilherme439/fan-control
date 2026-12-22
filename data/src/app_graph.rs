@@ -146,13 +146,10 @@ impl AppGraph {
         }
     }
 
-    /// Link the nodes to the new hardware list.
-    /// The nodes keep the id of their hardware when it is missing.
     pub fn update_hardware(&mut self, hardware: &Hardware) {
         for node in self.nodes.values_mut() {
             match &mut node.node_type {
                 NodeType::Control(control) => {
-                    // a control can be used by only one node
                     control.control_h = hardware
                         .controls
                         .iter()

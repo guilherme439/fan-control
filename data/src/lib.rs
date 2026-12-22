@@ -27,7 +27,6 @@ pub struct AppState<H: HardwareBridge> {
 }
 
 impl<H: HardwareBridge> AppState<H> {
-    /// Use the hardware found after the start, if there is any
     pub fn refresh_hardware(&mut self) {
         match self.bridge.refresh_hardware() {
             Ok(true) => {

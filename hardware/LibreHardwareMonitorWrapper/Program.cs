@@ -87,7 +87,7 @@ _ = Task.Run(async () =>
     }
     catch (OperationCanceledException)
     {
-        // the server is stopping
+        // ignored
     }
     catch (Exception e)
     {
