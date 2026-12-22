@@ -31,8 +31,18 @@ pub struct AppState<H: HardwareBridge> {
 }
 
 impl<H: HardwareBridge> AppState<H> {
-    pub fn set_config_saved(&mut self) {
+    pub fn mark_config_as_saved(&mut self) {
         self.saved_config = Some(Config::from_app_graph(&self.app_graph));
+    }
+
+    pub fn apply_saved_config(&mut self, config: Config) {
+        self.update.set_valid_root_nodes_to_auto(
+            &mut self.app_graph.nodes,
+            &self.app_graph.root_nodes,
+            &mut self.bridge,
+        );
+        self.app_graph.apply_config(config, self.bridge.hardware());
+        self.mark_config_as_saved();
     }
 
     /// Return true if the config changed on disk and was reloaded
@@ -47,29 +57,23 @@ impl<H: HardwareBridge> AppState<H> {
             return false;
         }
 
-        let Some(config) = self.dir_manager.get_config() else {
+        let Some(new_config) = self.dir_manager.get_config() else {
             return false;
         };
 
-        let current_config = Config::from_app_graph(&self.app_graph);
+        let running_config = Config::from_app_graph(&self.app_graph);
 
-        if config == current_config {
-            self.saved_config = Some(current_config);
+        if new_config == running_config {
+            self.saved_config = Some(running_config);
             return false;
         }
 
-        if self.saved_config.as_ref() != Some(&current_config) {
+        if self.saved_config.as_ref() != Some(&running_config) {
             info!("config changed on disk, but not reloaded because of unsaved edits");
             return false;
         }
 
-        self.update.set_valid_root_nodes_to_auto(
-            &mut self.app_graph.nodes,
-            &self.app_graph.root_nodes,
-            &mut self.bridge,
-        );
-        self.app_graph.apply_config(config, self.bridge.hardware());
-        self.set_config_saved();
+        self.apply_saved_config(new_config);
         info!("config reloaded");
         true
     }

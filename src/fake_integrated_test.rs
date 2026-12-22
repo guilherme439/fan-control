@@ -101,14 +101,13 @@ fn test_reload_config() {
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("test.toml");
 
-    let write = |content: &str| {
-        // like the editors that replace the file
+    let replace_config = |content: &str| {
         fs::write(dir.join("tmp"), content).unwrap();
         fs::rename(dir.join("tmp"), &path).unwrap();
     };
     let flat = |value: u16| format!("[[Flat]]\nname = \"flat\"\nvalue = {value}\n");
 
-    write(&flat(10));
+    replace_config(&flat(10));
 
     let dir_manager = DirManager::new(&Some(dir.clone()), &Some("test".into()));
     let bridge = hardware::fake_hardware::FakeHardwareBridge::new().unwrap();
@@ -122,20 +121,20 @@ fn test_reload_config() {
         saved_config: None,
         config_watcher: Default::default(),
     };
-    app_state.set_config_saved();
+    app_state.mark_config_as_saved();
 
     assert!(!reload(&mut app_state));
 
-    write(&flat(20));
+    replace_config(&flat(20));
     assert!(reload(&mut app_state));
     assert_eq!(flat_value(&mut app_state), &mut 20);
 
-    write("not a config");
+    replace_config("not a config");
     assert!(!reload(&mut app_state));
 
     // unsaved edits are kept
     *flat_value(&mut app_state) = 30;
-    write(&flat(40));
+    replace_config(&flat(40));
     assert!(!reload(&mut app_state));
     assert_eq!(flat_value(&mut app_state), &mut 30);
 

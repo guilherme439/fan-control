@@ -49,7 +49,7 @@ impl Config {
         for node in app_graph.nodes.values() {
             match &node.node_type {
                 node::NodeType::Control(control) => config.controls.push(Control {
-                    // only one ref in all controls
+                    // a second ref would make this control look already used
                     control_h: None,
                     ..control.clone()
                 }),
