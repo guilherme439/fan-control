@@ -74,15 +74,12 @@ fn spawn_windows_server(port: u16) -> Result<std::process::Child> {
     }
 }
 
-/// Listen on a free port, chosen by Windows
-fn listen() -> Result<(TcpListener, u16)> {
-    let listen = || {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
-        Ok((listener, port))
-    };
-    listen().map_err(|e| WindowsError::Io("can't listen for the server".into(), e))
+/// Listen on a free port chosen by Windows, and return this port
+fn listen_for_server() -> io::Result<(TcpListener, u16)> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    listener.set_nonblocking(true)?;
+    let port = listener.local_addr()?.port();
+    Ok((listener, port))
 }
 
 /// Wait for the server to connect. It can take several seconds,
@@ -116,6 +113,9 @@ fn wait_for_server(listener: &TcpListener, server: &mut process::Child) -> Resul
 
 /// Check that the server is on the other side, and not another program
 fn check_server(mut stream: TcpStream) -> io::Result<TcpStream> {
+    // need to have different values because
+    // i think we can write the TcpSteam and
+    // then read what we write
     const CHECK: &str = "fan-control-check";
     const CHECK_RESPONSE: &str = "fan-control-ok";
 
@@ -305,12 +305,16 @@ impl WindowsBridge {
 
 impl HardwareBridge for WindowsBridge {
     fn new() -> crate::Result<Self> {
-        let (listener, port) = listen()?;
+        let (listener, port) = listen_for_server()
+            .map_err(|e| WindowsError::Io("can't listen for the server".into(), e))?;
+
         let mut process_handle = spawn_windows_server(port)?;
         let stream = match wait_for_server(&listener, &mut process_handle) {
             Ok(stream) => stream,
             Err(e) => {
-                let _ = process_handle.kill();
+                if let Err(e) = process_handle.kill() {
+                    error!("Can't kill the windows server: {e}.");
+                }
                 return Err(e.into());
             }
         };
