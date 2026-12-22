@@ -6,6 +6,8 @@ public class Control : BaseHardware
 {
     private readonly ISensor _mSensor;
     private bool _isSetSpeed;
+    private int _nbBusy;
+    private DateTime _lastBusyLog;
 
     public Control(string id, string name, string info, ISensor sensor, int index) : base(id, name, info, index,
         HardwareType.Control)
@@ -35,13 +37,25 @@ public class Control : BaseHardware
 
     public void SetSpeed(int value)
     {
-        if (ChipLock.IsBusy())
-            Logger.Info("The chip is busy, this command can be lost: " + Name + " = " + value);
+        LogIfChipIsBusy(value);
 
         _mSensor.Control.SetSoftware(value);
         _isSetSpeed = true;
 
         Logger.Debug("Set control: " + Name + " = " + value);
+    }
+
+    // At most one log per minute, with the number of times it happened
+    private void LogIfChipIsBusy(int value)
+    {
+        if (!ChipLock.IsBusy()) return;
+
+        _nbBusy += 1;
+        if (DateTime.Now - _lastBusyLog < TimeSpan.FromMinutes(1)) return;
+
+        Logger.Info("The chip is busy, this command can be lost: " + Name + " = " + value + " (" + _nbBusy + " times since the last log)");
+        _nbBusy = 0;
+        _lastBusyLog = DateTime.Now;
     }
 
     public void SetAuto()
