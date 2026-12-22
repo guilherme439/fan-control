@@ -80,7 +80,7 @@ fn listen_for_server() -> io::Result<(TcpListener, u16)> {
 
 /// The server can take several seconds to connect when Windows just started
 fn wait_for_server(listener: &TcpListener, server: &mut process::Child) -> Result<TcpStream> {
-    const TIMEOUT: Duration = Duration::from_secs(60);
+    const TIMEOUT: Duration = Duration::from_secs(8);
 
     let start = Instant::now();
 
