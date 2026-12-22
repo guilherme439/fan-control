@@ -35,6 +35,9 @@ public class Control : BaseHardware
 
     public void SetSpeed(int value)
     {
+        if (ChipLock.IsBusy())
+            Logger.Info("The chip is busy, this command can be lost: " + Name + " = " + value);
+
         _mSensor.Control.SetSoftware(value);
         _isSetSpeed = true;
 

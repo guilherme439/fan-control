@@ -45,7 +45,9 @@ public class HardwareResearcher : IVisitor
         if (_isStarted)
             return;
 
+        var isChipBusy = ChipLock.IsBusy();
         _mComputer.Open();
+        LogMotherboardSearch(isChipBusy);
         _mComputer.Accept(this);
 
         _isStarted = true;
@@ -141,11 +143,29 @@ public class HardwareResearcher : IVisitor
             hardware.SubHardware.Length > 0);
     }
 
+    private void LogMotherboardSearch(bool isChipBusy)
+    {
+        var isFound = IsMotherboardChipFound();
+        Logger.Info("Motherboard chip found: " + isFound + ", busy before: " + isChipBusy + ", busy after: " + ChipLock.IsBusy());
+
+        if (isFound) return;
+
+        // the chips which answered with an unknown id
+        var unknownChips = _mComputer.Hardware
+            .Where(hardware => hardware.HardwareType == LibreHardwareMonitor.Hardware.HardwareType.Motherboard)
+            .SelectMany(hardware => hardware.GetReport().Split('\n'))
+            .Where(line => line.StartsWith("Chip ID"))
+            .Select(line => line.Trim());
+        Logger.Info("Unknown chips: [" + string.Join(", ", unknownChips) + "]");
+    }
+
     // lhm only searches the chips of the motherboard when it is enabled
     public void ReloadMotherboard()
     {
         _mComputer.IsMotherboardEnabled = false;
+        var isChipBusy = ChipLock.IsBusy();
         _mComputer.IsMotherboardEnabled = true;
+        LogMotherboardSearch(isChipBusy);
         Update();
     }
 }
