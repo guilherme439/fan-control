@@ -131,7 +131,7 @@ fn try_run() -> Result<()> {
     };
 
     if !has_unsaved_edits {
-        app_state.set_config_saved();
+        app_state.mark_config_as_saved();
     }
 
     #[cfg(not(feature = "ui"))]

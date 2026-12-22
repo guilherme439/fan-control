@@ -17,7 +17,7 @@ pub struct ConfigWatcher {
 }
 
 impl ConfigWatcher {
-    /// Return true if the file changed since the last call
+    /// Return true if the file at this path changed since the last call
     pub fn has_changed(&mut self, path: Option<PathBuf>) -> bool {
         if self.path != path {
             self.changed = Default::default();
