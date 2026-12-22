@@ -53,8 +53,7 @@ fn spawn_windows_server(port: u16) -> Result<std::process::Child> {
         use std::os::windows::process::CommandExt;
 
         // https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
-        // no console poping: the server writes its logs to a file next to ours
-        // (see FAN_CONTROL_LOG_FILE), so it has nothing to print
+        // no console poping, the server writes its logs to a file
         command.creation_flags(0x08000000);
     }
 
