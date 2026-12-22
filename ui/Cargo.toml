@@ -32,7 +32,6 @@ fslock.workspace = true
 resvg.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-mslnk.workspace = true
 tray-icon.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
