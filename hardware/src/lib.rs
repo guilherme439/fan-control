@@ -150,6 +150,12 @@ pub trait HardwareBridge {
         Ok(())
     }
 
+    /// Used on Windows, because some hardware can be found after the start.
+    /// Return true if the hardware has changed.
+    fn refresh_hardware(&mut self) -> Result<bool> {
+        Ok(false)
+    }
+
     /// Used on Windows to shutdown the server properly.
     fn shutdown(&mut self) -> Result<()> {
         Ok(())

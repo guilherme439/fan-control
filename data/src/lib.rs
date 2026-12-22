@@ -25,3 +25,17 @@ pub struct AppState<H: HardwareBridge> {
     pub app_graph: AppGraph,
     pub update: Update,
 }
+
+impl<H: HardwareBridge> AppState<H> {
+    /// Use the hardware found after the start, if there is any
+    pub fn refresh_hardware(&mut self) {
+        match self.bridge.refresh_hardware() {
+            Ok(true) => {
+                info!("New hardware found.");
+                self.app_graph.update_hardware(self.bridge.hardware());
+            }
+            Ok(false) => {}
+            Err(e) => error!("can't refresh hardware: {e}"),
+        }
+    }
+}

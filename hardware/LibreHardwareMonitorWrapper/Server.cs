@@ -11,7 +11,8 @@ public enum Command
     SetValue = 2,
     GetValue = 3,
     Shutdown = 4,
-    Update = 5
+    Update = 5,
+    HasNewHardware = 6
 }
 
 public class Server
@@ -74,6 +75,10 @@ public class Server
                             isUpdateRunning = false;
                         }, updateCts.Token);
                     }
+                    break;
+                case Command.HasNewHardware:
+                    value = hardwareManager.HasNewHardware() ? 1 : 0;
+                    block_send(BitConverter.GetBytes(value));
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(command), command, "Unknown command");

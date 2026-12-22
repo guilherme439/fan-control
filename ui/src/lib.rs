@@ -1069,6 +1069,9 @@ impl<H: HardwareBridge> Ui<H> {
             error!("{e}");
             return;
         }
+
+        self.app_state.refresh_hardware();
+
         if let Err(e) = self.app_state.update.all(
             &mut self.app_state.app_graph.nodes,
             &mut self.app_state.bridge,

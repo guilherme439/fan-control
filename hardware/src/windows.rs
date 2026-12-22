@@ -210,6 +210,7 @@ mod packet {
             GetValue = 3,
             Shutdown = 4,
             Update = 5,
+            HasNewHardware = 6,
         }
 
         impl From<Command> for Packet {
@@ -372,6 +373,18 @@ impl HardwareBridge for WindowsBridge {
     fn update(&mut self) -> crate::Result<()> {
         self.send(Command::Update)?;
         Ok(())
+    }
+
+    fn refresh_hardware(&mut self) -> crate::Result<bool> {
+        self.send(Command::HasNewHardware)?;
+
+        if self.read::<I32>()?.0 == 0 {
+            return Ok(false);
+        }
+
+        self.send(Command::GetHardware)?;
+        self.hardware = read_hardware(&self.stream)?;
+        Ok(true)
     }
 
     fn shutdown(&mut self) -> crate::Result<()> {

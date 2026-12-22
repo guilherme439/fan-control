@@ -133,4 +133,19 @@ public class HardwareResearcher : IVisitor
     {
         _mComputer.Accept(this);
     }
+
+    public bool IsMotherboardChipFound()
+    {
+        return _mComputer.Hardware.Any(hardware =>
+            hardware.HardwareType == LibreHardwareMonitor.Hardware.HardwareType.Motherboard &&
+            hardware.SubHardware.Length > 0);
+    }
+
+    // lhm only searches the chips of the motherboard when it is enabled
+    public void ReloadMotherboard()
+    {
+        _mComputer.IsMotherboardEnabled = false;
+        _mComputer.IsMotherboardEnabled = true;
+        Update();
+    }
 }

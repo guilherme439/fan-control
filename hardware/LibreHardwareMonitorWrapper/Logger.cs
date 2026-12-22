@@ -27,6 +27,7 @@ public static class Logger
 
 
     private static string? _filePath;
+    private static readonly object Lock = new();
 
     public static void LogToFile(string filePath)
     {
@@ -61,9 +62,12 @@ public static class Logger
         var currentTimeString = currentTime.ToString("HH:mm:ss");
         var finalLog = "[" + LogLevelManager.ToString(level) + " LHM " + currentTimeString + "] " + log;
 
-        if (_filePath == null)
-            Console.WriteLine(finalLog);
-        else
-            File.AppendAllText(_filePath, finalLog + Environment.NewLine);
+        lock (Lock)
+        {
+            if (_filePath == null)
+                Console.WriteLine(finalLog);
+            else
+                File.AppendAllText(_filePath, finalLog + Environment.NewLine);
+        }
     }
 }

@@ -7,7 +7,11 @@ namespace LibreHardwareMonitorWrapper;
 
 public class HardwareManager
 {
-    private readonly List<BaseHardware> _hardwareList;
+    private const int NbMotherboardSearch = 24;
+    private static readonly TimeSpan MotherboardSearchDelay = TimeSpan.FromSeconds(5);
+
+    private volatile List<BaseHardware> _hardwareList;
+    private volatile bool _hasNewHardware;
 
     private readonly HardwareResearcher _hardwareResearcher = new();
 
@@ -21,6 +25,49 @@ public class HardwareManager
     public void Update()
     {
         _hardwareResearcher.Update();
+    }
+
+    // The chip which controls the fans of the motherboard is sometimes not found at startup.
+    // In this case, search it again for 2 minutes.
+    public async Task SearchMotherboardChip(CancellationToken token)
+    {
+        for (var i = 1; i <= NbMotherboardSearch && !_hardwareResearcher.IsMotherboardChipFound(); i++)
+        {
+            await Task.Delay(MotherboardSearchDelay, token);
+            _hardwareResearcher.ReloadMotherboard();
+
+            if (_hardwareResearcher.IsMotherboardChipFound())
+            {
+                Logger.Info("Motherboard chip found after " + i + " more searches");
+                AddNewHardware();
+            }
+        }
+    }
+
+    // The index of the hardware already in the list doesn't change, because the client uses it
+    private void AddNewHardware()
+    {
+        var hardwareList = new List<BaseHardware>(_hardwareList);
+
+        foreach (var hardware in _hardwareResearcher.GetHardwareList())
+        {
+            if (hardwareList.Any(h => h.Id == hardware.Id)) continue;
+
+            hardware.Index = hardwareList.Count;
+            hardwareList.Add(hardware);
+        }
+
+        _hardwareList = hardwareList;
+        _hasNewHardware = true;
+    }
+
+    // Return true only once for each change
+    public bool HasNewHardware()
+    {
+        if (!_hasNewHardware) return false;
+
+        _hasNewHardware = false;
+        return true;
     }
 
     public int GetValue(int index)
