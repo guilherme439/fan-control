@@ -26,7 +26,8 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
     };
 
     let (tx, rx) = mpsc::channel::<UserAction>();
-    start_listening(tx);
+    // tx is kept here, because losing the keyboard should not stop the app
+    start_listening(tx.clone());
     display_info(app_state.dir_manager.settings(), current_config);
 
     loop {
@@ -104,7 +105,8 @@ fn start_listening(tx: Sender<UserAction>) {
                     _ => {}
                 },
                 Err(e) => {
-                    error!("can't read keyboard: {e}");
+                    warn!("can't read keyboard: {e}");
+                    break;
                 }
             }
         }
