@@ -26,8 +26,11 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
     };
 
     let (tx, rx) = mpsc::channel::<UserAction>();
-    // tx is kept here, because losing the keyboard should not stop the app
-    start_listening(tx.clone());
+    if has_terminal() {
+        start_listening(tx);
+    } else {
+        warn!("no terminal, the keyboard is not used");
+    }
     display_info(app_state.dir_manager.settings(), current_config);
 
     loop {
@@ -77,6 +80,10 @@ enum UserAction {
     Quit,
 }
 
+fn has_terminal() -> bool {
+    event::poll(Duration::ZERO).is_ok()
+}
+
 #[allow(clippy::single_match)]
 fn start_listening(tx: Sender<UserAction>) {
     let _handle = thread::spawn(move || {
@@ -95,8 +102,7 @@ fn start_listening(tx: Sender<UserAction>) {
                     _ => {}
                 },
                 Err(e) => {
-                    warn!("can't read keyboard: {e}");
-                    break;
+                    error!("can't read keyboard: {e}");
                 }
             }
         }
