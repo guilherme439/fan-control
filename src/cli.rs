@@ -11,7 +11,9 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent};
 use data::{AppState, settings::Settings};
 use hardware::HardwareBridge;
 
-pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
+use crate::instance::Instance;
+
+pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>, instance: &Instance) {
     let current_config = match &app_state.dir_manager.settings().current_config {
         Some(current_config) => current_config,
         None => {
@@ -34,6 +36,11 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
     display_info(app_state.dir_manager.settings(), current_config);
 
     loop {
+        if instance.is_quit_requested() {
+            info!("the window was opened, quitting");
+            break;
+        }
+
         if let Err(e) = app_state.bridge.update() {
             error!("{e}");
             break;

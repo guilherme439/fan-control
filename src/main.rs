@@ -8,6 +8,7 @@ use args::Args;
 use clap::Parser;
 use data::{AppState, app_graph::AppGraph, dir_manager::DirManager, update::Update};
 use hardware::{self, HardwareBridge};
+use instance::Instance;
 use log::LevelFilter;
 use thiserror::Error;
 
@@ -17,7 +18,6 @@ extern crate log;
 
 pub mod args;
 mod cli;
-#[cfg(feature = "ui")]
 mod instance;
 
 #[cfg(all(test, feature = "fake_hardware"))]
@@ -106,15 +106,20 @@ fn try_run() -> Result<()> {
     data::localize::localize();
 
     // on Linux, exiting sets all the fans to auto, even if another instance controls them
-    #[cfg(feature = "ui")]
-    let _lock = if args.cli || args.serialize_hardware {
-        None
-    } else {
-        match instance::lock_window(&dir_manager) {
-            Some(lock) => Some(lock),
-            None => return Ok(()),
+    let mut instance = Instance::new(&dir_manager);
+    if !args.serialize_hardware {
+        #[cfg(feature = "ui")]
+        let locked = match args.cli {
+            true => instance.lock_cli(),
+            false => instance.lock_window(dir_manager.settings().update_delay),
+        };
+        #[cfg(not(feature = "ui"))]
+        let locked = instance.lock_cli();
+
+        if !locked {
+            return Ok(());
         }
-    };
+    }
 
     let bridge = hardware::new()?;
     let hardware = bridge.hardware();
@@ -142,11 +147,11 @@ fn try_run() -> Result<()> {
     };
 
     #[cfg(not(feature = "ui"))]
-    cli::run_cli(app_state);
+    cli::run_cli(app_state, &instance);
     #[cfg(feature = "ui")]
     {
         match args.cli {
-            true => cli::run_cli(app_state),
+            true => cli::run_cli(app_state, &instance),
             false => ui::run_ui(app_state),
         };
     }
