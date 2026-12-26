@@ -17,6 +17,8 @@ extern crate log;
 
 pub mod args;
 mod cli;
+#[cfg(feature = "ui")]
+mod instance;
 
 #[cfg(all(test, feature = "fake_hardware"))]
 mod fake_integrated_test;
@@ -102,6 +104,17 @@ fn try_run() -> Result<()> {
     #[cfg(feature = "ui")]
     ui::localize::localize();
     data::localize::localize();
+
+    // on Linux, exiting sets all the fans to auto, even if another instance controls them
+    #[cfg(feature = "ui")]
+    let _lock = if args.cli || args.serialize_hardware {
+        None
+    } else {
+        match instance::lock_window(&dir_manager) {
+            Some(lock) => Some(lock),
+            None => return Ok(()),
+        }
+    };
 
     let bridge = hardware::new()?;
     let hardware = bridge.hardware();

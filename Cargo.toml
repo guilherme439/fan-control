@@ -124,6 +124,7 @@ log.workspace = true
 env_logger.workspace = true
 hardware.workspace = true
 crossterm.workspace = true
+fslock.workspace = true
 
 
 [build-dependencies]
