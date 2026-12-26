@@ -45,7 +45,7 @@ fn setup_logs(args: &Args, dir_manager: &DirManager) {
         builder.filter_module("data", level_filter);
         #[cfg(feature = "ui")]
         builder.filter_module("ui", level_filter);
-        builder.filter_module("fan-control", level_filter);
+        builder.filter_module("fan_control", level_filter);
         builder
     }
 
