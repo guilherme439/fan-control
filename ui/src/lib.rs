@@ -482,6 +482,11 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
                         settings.start_minimized = start_minimized;
                     })
                 }
+                SettingsMsg::CloseToBackground(close_to_background) => {
+                    dir_manager.update_settings(|settings| {
+                        settings.close_to_background = close_to_background;
+                    })
+                }
             },
             AppMsg::NewNode(node_type_light) => {
                 let node = self.app_state.app_graph.create_new_node(node_type_light);
@@ -686,7 +691,6 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
                     return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
                 }
             },
-            #[cfg(not(target_os = "linux"))]
             AppMsg::HideWindow => {
                 if let Some(window) = self.main_window.take() {
                     self.main_window = None;
@@ -696,7 +700,6 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
                     ));
                 }
             }
-            #[cfg(target_os = "linux")]
             AppMsg::Exit => {
                 self.on_exit();
                 return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
@@ -849,10 +852,10 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         if let Some(window) = &self.main_window
             && window == &id
         {
-            #[cfg(not(target_os = "linux"))]
-            return Some(AppMsg::HideWindow);
+            if self.app_state.dir_manager.settings().close_to_background {
+                return Some(AppMsg::HideWindow);
+            }
 
-            #[cfg(target_os = "linux")]
             return Some(AppMsg::Exit);
         }
 
