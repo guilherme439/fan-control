@@ -69,6 +69,11 @@ pub fn settings_drawer(dir_manager: &DirManager) -> Element<'_, AppMsg> {
                         AppMsg::Settings(SettingsMsg::CloseToBackground(b))
                     }),
             )
+            .add_maybe(if dir_manager.settings().close_to_background {
+                Some(button::standard(fl!("tray_exit")).on_press(AppMsg::Exit))
+            } else {
+                None
+            })
             .into(),
     ])
     .into()
