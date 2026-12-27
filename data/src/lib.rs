@@ -8,6 +8,7 @@ pub mod app_graph;
 pub mod config;
 pub mod dir_manager;
 pub mod id;
+pub mod instance;
 pub mod node;
 pub mod settings;
 pub mod update;

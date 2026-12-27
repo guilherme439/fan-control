@@ -2,11 +2,13 @@
 // because it blocks all logs, from C# AND Rust
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{env, fs};
+use std::{env, fs, path::PathBuf};
 
 use args::Args;
 use clap::Parser;
-use data::{AppState, app_graph::AppGraph, dir_manager::DirManager, update::Update};
+use data::{
+    AppState, app_graph::AppGraph, dir_manager::DirManager, instance::Instance, update::Update,
+};
 use hardware::{self, HardwareBridge};
 use log::LevelFilter;
 use thiserror::Error;
@@ -28,6 +30,8 @@ mod integrated_test;
 pub enum Error {
     #[error(transparent)]
     Hardware(#[from] hardware::HardwareError),
+    #[error("Another instance is already running. PID can be found in {0:?}")]
+    AlreadyRunning(PathBuf),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -102,6 +106,13 @@ fn try_run() -> Result<()> {
     #[cfg(feature = "ui")]
     ui::localize::localize();
     data::localize::localize();
+
+    let mut instance = Instance::new(&dir_manager);
+
+    // checked before using the hardware, because on Linux the fans are set to auto on exit
+    if !args.serialize_hardware && !instance.try_lock() {
+        return Err(Error::AlreadyRunning(instance.app_lock_path));
+    }
 
     let bridge = hardware::new()?;
     let hardware = bridge.hardware();
