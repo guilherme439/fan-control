@@ -6,6 +6,8 @@ use std::{env, fs};
 
 use args::Args;
 use clap::Parser;
+#[cfg(feature = "ui")]
+use cli::CliExit;
 use data::{
     AppState, app_graph::AppGraph, dir_manager::DirManager, instance::Instance, update::Update,
 };
@@ -144,7 +146,7 @@ fn try_run() -> Result<()> {
         None => AppGraph::default(hardware),
     };
 
-    let app_state = AppState {
+    let mut app_state = AppState {
         dir_manager,
         bridge,
         app_graph,
@@ -152,13 +154,15 @@ fn try_run() -> Result<()> {
     };
 
     #[cfg(not(feature = "ui"))]
-    cli::run_cli(app_state);
+    cli::run_cli(&mut app_state, &instance);
     #[cfg(feature = "ui")]
     {
-        match args.cli {
-            true => cli::run_cli(app_state),
-            false => ui::run_ui(app_state, instance),
-        };
+        if !args.cli {
+            let start_minimized = app_state.dir_manager.settings().start_minimized;
+            ui::run_ui(app_state, instance, start_minimized);
+        } else if let CliExit::OpenWindow = cli::run_cli(&mut app_state, &instance) {
+            ui::run_ui(app_state, instance, false);
+        }
     }
 
     Ok(())
