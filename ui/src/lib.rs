@@ -75,7 +75,11 @@ impl<H: HardwareBridge> CosmicFlags for Flags<H> {
     type Args = Vec<String>;
 }
 
-pub fn run_ui<H: HardwareBridge + 'static>(app_state: AppState<H>, instance: Instance) {
+pub fn run_ui<H: HardwareBridge + 'static>(
+    app_state: AppState<H>,
+    instance: Instance,
+    start_minimized: bool,
+) {
     utils::setup_wgpu();
 
     let settings = cosmic::app::Settings::default()
@@ -85,6 +89,7 @@ pub fn run_ui<H: HardwareBridge + 'static>(app_state: AppState<H>, instance: Ins
     let flags = Flags {
         app_state,
         instance,
+        start_minimized,
     };
 
     if let Err(e) = cosmic::app::run::<Ui<H>>(settings, flags) {
@@ -96,6 +101,7 @@ pub fn run_ui<H: HardwareBridge + 'static>(app_state: AppState<H>, instance: Ins
 struct Flags<H: HardwareBridge> {
     app_state: AppState<H>,
     instance: Instance,
+    start_minimized: bool,
 }
 
 enum NavModelData {
@@ -233,7 +239,7 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         let mut commands = vec![];
         commands.push(cosmic::task::message(AppMsg::Tick));
 
-        if !ui_state.app_state.dir_manager.settings().start_minimized {
+        if !flags.start_minimized {
             commands.push(ui_state.open_main_window());
         }
 
