@@ -115,6 +115,13 @@ fn try_run() -> Result<()> {
 
     // checked before using the hardware, because on Linux the fans are set to auto on exit
     if already_running && !args.serialize_hardware {
+        #[cfg(feature = "ui")]
+        if !args.cli {
+            info!("fan-control is already running, asking it to show its window");
+            instance.request_window();
+            return Ok(());
+        }
+
         error!("fan-control is already running");
         return Ok(());
     }
@@ -150,7 +157,7 @@ fn try_run() -> Result<()> {
     {
         match args.cli {
             true => cli::run_cli(app_state),
-            false => ui::run_ui(app_state),
+            false => ui::run_ui(app_state, instance),
         };
     }
 
