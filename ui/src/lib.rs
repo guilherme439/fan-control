@@ -1,8 +1,9 @@
-use std::{collections::HashMap, path::PathBuf, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
 use data::{
     AppState,
     config::Config,
+    instance::Instance,
     node::{IsValid, NodeType, validate_name},
     settings::AppTheme,
     utils::RemoveElem,
@@ -44,8 +45,6 @@ use crate::config_dialogs::{
 };
 use crate::udev_dialog::UdevDialogMsg;
 
-use fslock::LockFile;
-
 #[macro_use]
 extern crate log;
 
@@ -54,8 +53,6 @@ pub mod localize;
 
 mod add_node;
 mod config_dialogs;
-#[cfg(target_os = "linux")]
-mod dbus_activation;
 mod drawer;
 mod graph;
 mod headers;
@@ -78,35 +75,22 @@ impl<H: HardwareBridge> CosmicFlags for Flags<H> {
     type Args = Vec<String>;
 }
 
-pub fn run_ui<H: HardwareBridge + 'static>(mut app_state: AppState<H>) {
-    // ensure single instance
-    let instance_lock_path = if cfg!(debug_assertions) {
-        let _ = std::fs::create_dir_all("temp");
-        PathBuf::from("temp").join("app.lock")
-    } else {
-        app_state.dir_manager.cache_dir_path.join("app.lock")
-    };
-    let mut app_lock = LockFile::open(&instance_lock_path).expect("Failed to open app lock file");
-    if !app_lock.try_lock_with_pid().unwrap_or(false) {
-        info!(
-            "Another instance is already running. PID can be found in {:?}",
-            instance_lock_path
-        );
-        if let Err(e) = app_state.bridge.shutdown() {
-            error!("shutdown hardware: {e}");
-        }
-        #[cfg(target_os = "linux")]
-        dbus_activation::activate_running_instance();
-        return;
-    }
-
+pub fn run_ui<H: HardwareBridge + 'static>(
+    app_state: AppState<H>,
+    instance: Instance,
+    start_minimized: bool,
+) {
     utils::setup_wgpu();
 
     let settings = cosmic::app::Settings::default()
         .theme(to_cosmic_theme(&app_state.dir_manager.settings().theme))
         .no_main_window(true);
 
-    let flags = Flags { app_state };
+    let flags = Flags {
+        app_state,
+        instance,
+        start_minimized,
+    };
 
     if let Err(e) = cosmic::app::run::<Ui<H>>(settings, flags) {
         error!("error while running ui: {e}");
@@ -116,6 +100,8 @@ pub fn run_ui<H: HardwareBridge + 'static>(mut app_state: AppState<H>) {
 
 struct Flags<H: HardwareBridge> {
     app_state: AppState<H>,
+    instance: Instance,
+    start_minimized: bool,
 }
 
 enum NavModelData {
@@ -127,6 +113,7 @@ enum NavModelData {
 struct Ui<H: HardwareBridge> {
     core: Core,
     app_state: AppState<H>,
+    instance: Instance,
     create_button_expanded: bool,
     nodes_c: NodesC,
     graph_window: Option<GraphWindow>,
@@ -227,6 +214,7 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         let mut ui_state = Ui {
             nodes_c: NodesC::new(app_state.app_graph.nodes.values()),
             app_state,
+            instance: flags.instance,
             core,
             create_button_expanded: false,
             graph_window: None,
@@ -251,7 +239,7 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         let mut commands = vec![];
         commands.push(cosmic::task::message(AppMsg::Tick));
 
-        if !ui_state.app_state.dir_manager.settings().start_minimized {
+        if !flags.start_minimized {
             commands.push(ui_state.open_main_window());
         }
 
@@ -265,6 +253,11 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
             AppMsg::Tick => {
                 let task = self.reload_config();
                 self.update_hardware();
+
+                if self.instance.take_window_request() {
+                    return Task::batch([task, self.show_main_window()]);
+                }
+
                 return task;
             }
             AppMsg::ModifNode(id, modif_node_msg) => {
@@ -719,10 +712,6 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
                 self.on_exit();
                 return cosmic::iced_runtime::task::effect(cosmic::iced::runtime::Action::Exit);
             }
-            #[cfg(target_os = "linux")]
-            AppMsg::DbusActivation(msg) => {
-                return self.dbus_activation(msg);
-            }
         }
 
         Task::none()
@@ -862,9 +851,6 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
             );
         }
 
-        #[cfg(target_os = "linux")]
-        subscriptions.push(dbus_activation::subscription());
-
         Subscription::batch(subscriptions)
 
         //cosmic::iced_futures::Subscription::none()
@@ -877,6 +863,7 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
             if self.app_state.dir_manager.settings().close_to_background {
                 return Some(AppMsg::HideWindow);
             }
+
             return Some(AppMsg::Exit);
         }
 
@@ -887,11 +874,6 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         }
 
         None
-    }
-
-    fn dbus_activation(&mut self, _msg: cosmic::dbus_activation::Message) -> Task<Self::Message> {
-        info!("Activated by another instance");
-        self.show_main_window()
     }
 
     fn dialog(&self) -> Option<Element<'_, Self::Message>> {

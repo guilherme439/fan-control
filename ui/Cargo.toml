@@ -28,7 +28,6 @@ libcosmic.workspace = true
 constcat.workspace = true
 directories.workspace = true
 anyhow.workspace = true
-fslock.workspace = true
 resvg.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -36,7 +35,6 @@ tray-icon.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libcosmic = { workspace = true, features = ["xdg-portal"] }
-zbus.workspace = true
 
 
 [dev-dependencies]

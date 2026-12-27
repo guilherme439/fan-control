@@ -2,16 +2,22 @@
 // no blocking read timeout for now
 
 use std::{
+    env,
     sync::mpsc::{self, RecvTimeoutError, Sender},
     thread::{self},
     time::Duration,
 };
 
 use crossterm::event::{self, Event, KeyCode, KeyEvent};
-use data::{AppState, settings::Settings};
+use data::{AppState, instance::Instance, settings::Settings};
 use hardware::HardwareBridge;
 
-pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
+pub enum CliExit {
+    Quit,
+    OpenWindow,
+}
+
+pub fn run_cli<H: HardwareBridge>(app_state: &mut AppState<H>, instance: &Instance) -> CliExit {
     let current_config = match &app_state.dir_manager.settings().current_config {
         Some(current_config) => current_config,
         None => {
@@ -21,7 +27,7 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
                 app_state.dir_manager.config_dir_path.display()
             );
             println!("Or specifie a config to use using an argument");
-            return;
+            return CliExit::Quit;
         }
     };
 
@@ -34,6 +40,14 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
     display_info(app_state.dir_manager.settings(), current_config);
 
     loop {
+        if cfg!(feature = "ui") && instance.take_window_request() {
+            if has_display() {
+                info!("opening the window");
+                return CliExit::OpenWindow;
+            }
+            error!("can't open the window without a display");
+        }
+
         app_state.reload_config();
         app_state.refresh_hardware();
 
@@ -84,6 +98,14 @@ pub fn run_cli<H: HardwareBridge>(mut app_state: AppState<H>) {
     if let Err(e) = app_state.bridge.shutdown() {
         error!("shutdown hardware: {e}");
     }
+
+    CliExit::Quit
+}
+
+fn has_display() -> bool {
+    cfg!(not(target_os = "linux"))
+        || env::var_os("WAYLAND_DISPLAY").is_some()
+        || env::var_os("DISPLAY").is_some()
 }
 
 enum UserAction {

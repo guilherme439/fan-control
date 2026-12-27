@@ -6,7 +6,11 @@ use std::{env, fs};
 
 use args::Args;
 use clap::Parser;
-use data::{AppState, app_graph::AppGraph, dir_manager::DirManager, update::Update};
+#[cfg(feature = "ui")]
+use cli::CliExit;
+use data::{
+    AppState, app_graph::AppGraph, dir_manager::DirManager, instance::Instance, update::Update,
+};
 use hardware::{self, HardwareBridge};
 use log::LevelFilter;
 use thiserror::Error;
@@ -32,7 +36,7 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-fn setup_logs(args: &Args, dir_manager: &DirManager) {
+fn setup_logs(args: &Args, dir_manager: &DirManager, keep_previous_logs: bool) {
     let mut builder = env_logger::builder();
 
     fn filter_workspace_crates(
@@ -45,7 +49,7 @@ fn setup_logs(args: &Args, dir_manager: &DirManager) {
         builder.filter_module("data", level_filter);
         #[cfg(feature = "ui")]
         builder.filter_module("ui", level_filter);
-        builder.filter_module("fan-control", level_filter);
+        builder.filter_module("fan_control", level_filter);
         builder
     }
 
@@ -69,12 +73,16 @@ fn setup_logs(args: &Args, dir_manager: &DirManager) {
         unsafe {
             env::set_var("FAN_CONTROL_LOG_FILE", log_file_path);
         }
-        match fs::File::create(log_file_path) {
-            Ok(log_file) => {
-                if let Err(e) = log_file.set_len(0) {
-                    warn!("can't clear the content of log file: {e}");
-                };
+        if !keep_previous_logs && let Err(e) = fs::write(log_file_path, "") {
+            warn!("can't clear the content of log file: {e}");
+        }
 
+        match fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_file_path)
+        {
+            Ok(log_file) => {
                 let pipe = env_logger::Target::Pipe(Box::new(log_file));
                 builder.target(pipe);
             }
@@ -97,11 +105,28 @@ fn try_run() -> Result<()> {
 
     let dir_manager = DirManager::new(&args.config_dir_path, &args.config_name);
 
-    setup_logs(&args, &dir_manager);
+    let mut instance = Instance::new(&dir_manager);
+    let already_running = !instance.try_lock();
+
+    // the instance that is running may be using the same log file
+    setup_logs(&args, &dir_manager, already_running);
 
     #[cfg(feature = "ui")]
     ui::localize::localize();
     data::localize::localize();
+
+    // checked before using the hardware, because on Linux the fans are set to auto on exit
+    if already_running && !args.serialize_hardware {
+        #[cfg(feature = "ui")]
+        if !args.cli {
+            info!("fan-control is already running, asking it to show its window");
+            instance.request_window();
+            return Ok(());
+        }
+
+        error!("fan-control is already running");
+        return Ok(());
+    }
 
     let bridge = hardware::new()?;
     let hardware = bridge.hardware();
@@ -136,13 +161,15 @@ fn try_run() -> Result<()> {
     }
 
     #[cfg(not(feature = "ui"))]
-    cli::run_cli(app_state);
+    cli::run_cli(&mut app_state, &instance);
     #[cfg(feature = "ui")]
     {
-        match args.cli {
-            true => cli::run_cli(app_state),
-            false => ui::run_ui(app_state),
-        };
+        if !args.cli {
+            let start_minimized = app_state.dir_manager.settings().start_minimized;
+            ui::run_ui(app_state, instance, start_minimized);
+        } else if let CliExit::OpenWindow = cli::run_cli(&mut app_state, &instance) {
+            ui::run_ui(app_state, instance, false);
+        }
     }
 
     Ok(())

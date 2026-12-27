@@ -32,8 +32,6 @@ pub enum AppMsg {
     SystemTray(crate::tray::SystemTrayMsg),
     HideWindow,
     Exit,
-    #[cfg(target_os = "linux")]
-    DbusActivation(cosmic::dbus_activation::Message),
 }
 
 #[derive(Debug, Clone)]

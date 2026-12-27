@@ -27,6 +27,7 @@ common.workspace = true
 icu_collator.workspace = true
 icu_provider.workspace = true
 notify.workspace = true
+fslock.workspace = true
 
 [dev-dependencies]
 serial_test.workspace = true

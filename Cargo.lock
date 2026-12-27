@@ -1628,6 +1628,7 @@ dependencies = [
  "derive_more",
  "directories",
  "env_logger",
+ "fslock",
  "hardware",
  "i18n-embed",
  "i18n-embed-fl",
@@ -6757,7 +6758,6 @@ dependencies = [
  "data",
  "derive_more",
  "directories",
- "fslock",
  "hardware",
  "i18n-embed",
  "i18n-embed-fl",
@@ -6769,7 +6769,6 @@ dependencies = [
  "rust-embed",
  "tokio",
  "tray-icon",
- "zbus 5.15.0",
 ]
 
 [[package]]

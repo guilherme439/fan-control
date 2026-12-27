@@ -50,8 +50,7 @@ impl Default for Settings {
             start_at_login: false,
             inactive: false,
             start_minimized: false,
-            // the system tray brings the window back, except on linux
-            close_to_background: cfg!(not(target_os = "linux")),
+            close_to_background: true,
             reload_config: true,
         }
     }
