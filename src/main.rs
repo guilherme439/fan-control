@@ -6,7 +6,9 @@ use std::{env, fs};
 
 use args::Args;
 use clap::Parser;
-use data::{AppState, app_graph::AppGraph, dir_manager::DirManager, update::Update};
+use data::{
+    AppState, app_graph::AppGraph, dir_manager::DirManager, instance::Instance, update::Update,
+};
 use hardware::{self, HardwareBridge};
 use log::LevelFilter;
 use thiserror::Error;
@@ -32,7 +34,7 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-fn setup_logs(args: &Args, dir_manager: &DirManager) {
+fn setup_logs(args: &Args, dir_manager: &DirManager, keep_previous_logs: bool) {
     let mut builder = env_logger::builder();
 
     fn filter_workspace_crates(
@@ -69,12 +71,16 @@ fn setup_logs(args: &Args, dir_manager: &DirManager) {
         unsafe {
             env::set_var("FAN_CONTROL_LOG_FILE", log_file_path);
         }
-        match fs::File::create(log_file_path) {
-            Ok(log_file) => {
-                if let Err(e) = log_file.set_len(0) {
-                    warn!("can't clear the content of log file: {e}");
-                };
+        if !keep_previous_logs && let Err(e) = fs::write(log_file_path, "") {
+            warn!("can't clear the content of log file: {e}");
+        }
 
+        match fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_file_path)
+        {
+            Ok(log_file) => {
                 let pipe = env_logger::Target::Pipe(Box::new(log_file));
                 builder.target(pipe);
             }
@@ -97,11 +103,21 @@ fn try_run() -> Result<()> {
 
     let dir_manager = DirManager::new(&args.config_dir_path, &args.config_name);
 
-    setup_logs(&args, &dir_manager);
+    let mut instance = Instance::new(&dir_manager);
+    let already_running = !instance.try_lock();
+
+    // the instance that is running may be using the same log file
+    setup_logs(&args, &dir_manager, already_running);
 
     #[cfg(feature = "ui")]
     ui::localize::localize();
     data::localize::localize();
+
+    // checked before using the hardware, because on Linux the fans are set to auto on exit
+    if already_running && !args.serialize_hardware {
+        error!("fan-control is already running");
+        return Ok(());
+    }
 
     let bridge = hardware::new()?;
     let hardware = bridge.hardware();
