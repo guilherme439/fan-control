@@ -101,16 +101,22 @@ fn try_run() -> Result<()> {
 
     let dir_manager = DirManager::new(&args.config_dir_path, &args.config_name);
 
+    let mut instance = Instance::new(&dir_manager);
+    let already_running = !args.serialize_hardware && !instance.try_lock();
+
+    #[cfg(feature = "ui")]
+    if already_running && !args.cli && instance.request_window().is_ok() {
+        return Ok(());
+    }
+
     setup_logs(&args, &dir_manager);
 
     #[cfg(feature = "ui")]
     ui::localize::localize();
     data::localize::localize();
 
-    let mut instance = Instance::new(&dir_manager);
-
     // checked before using the hardware, because on Linux the fans are set to auto on exit
-    if !args.serialize_hardware && !instance.try_lock() {
+    if already_running {
         return Err(Error::AlreadyRunning(instance.app_lock_path));
     }
 
@@ -145,7 +151,7 @@ fn try_run() -> Result<()> {
     {
         match args.cli {
             true => cli::run_cli(app_state),
-            false => ui::run_ui(app_state),
+            false => ui::run_ui(app_state, instance),
         };
     }
 

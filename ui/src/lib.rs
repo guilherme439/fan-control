@@ -3,6 +3,7 @@ use std::{collections::HashMap, time::Duration};
 use data::{
     AppState,
     config::Config,
+    instance::Instance,
     node::{IsValid, NodeType, validate_name},
     settings::AppTheme,
     utils::RemoveElem,
@@ -74,14 +75,17 @@ impl<H: HardwareBridge> CosmicFlags for Flags<H> {
     type Args = Vec<String>;
 }
 
-pub fn run_ui<H: HardwareBridge + 'static>(app_state: AppState<H>) {
+pub fn run_ui<H: HardwareBridge + 'static>(app_state: AppState<H>, instance: Instance) {
     utils::setup_wgpu();
 
     let settings = cosmic::app::Settings::default()
         .theme(to_cosmic_theme(&app_state.dir_manager.settings().theme))
         .no_main_window(true);
 
-    let flags = Flags { app_state };
+    let flags = Flags {
+        app_state,
+        instance,
+    };
 
     if let Err(e) = cosmic::app::run::<Ui<H>>(settings, flags) {
         error!("error while running ui: {e}");
@@ -91,6 +95,7 @@ pub fn run_ui<H: HardwareBridge + 'static>(app_state: AppState<H>) {
 
 struct Flags<H: HardwareBridge> {
     app_state: AppState<H>,
+    instance: Instance,
 }
 
 enum NavModelData {
@@ -102,6 +107,7 @@ enum NavModelData {
 struct Ui<H: HardwareBridge> {
     core: Core,
     app_state: AppState<H>,
+    instance: Instance,
     create_button_expanded: bool,
     nodes_c: NodesC,
     graph_window: Option<GraphWindow>,
@@ -137,6 +143,14 @@ impl<H: HardwareBridge> Ui<H> {
         self.core.set_main_window_id(Some(window_id));
 
         Task::batch(commands)
+    }
+
+    fn show_main_window(&mut self) -> Task<AppMsg> {
+        match self.main_window {
+            // avoid duplicate window
+            Some(main_window) => window::gain_focus(main_window),
+            None => self.open_main_window(),
+        }
     }
 
     fn on_exit(&mut self) {
@@ -194,6 +208,7 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         let mut ui_state = Ui {
             nodes_c: NodesC::new(app_state.app_graph.nodes.values()),
             app_state,
+            instance: flags.instance,
             core,
             create_button_expanded: false,
             graph_window: None,
@@ -231,6 +246,10 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
         match message {
             AppMsg::Tick => {
                 self.update_hardware();
+
+                if self.instance.take_window_request() {
+                    return self.show_main_window();
+                }
             }
             AppMsg::ModifNode(id, modif_node_msg) => {
                 let node = self.app_state.app_graph.get_mut(&id);
@@ -648,16 +667,7 @@ impl<H: HardwareBridge + 'static> cosmic::Application for Ui<H> {
             #[cfg(not(target_os = "linux"))]
             AppMsg::SystemTray(msg) => match msg {
                 SystemTrayMsg::Show => {
-                    if let Some(main_window) = &self.main_window {
-                        // avoid duplicate window
-                        return cosmic::iced_runtime::task::effect(
-                            cosmic::iced::runtime::Action::Window(window::Action::GainFocus(
-                                *main_window,
-                            )),
-                        );
-                    } else {
-                        return self.open_main_window();
-                    }
+                    return self.show_main_window();
                 }
                 SystemTrayMsg::Config(name) => {
                     self.change_config(Some(name));
