@@ -1,5 +1,5 @@
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
@@ -10,6 +10,7 @@ use crate::dir_manager::DirManager;
 /// Ensure that only one instance of fan-control is running.
 pub struct Instance {
     app_lock: LockFile,
+    pub app_lock_path: PathBuf,
     /// Created by a new instance, to ask the one that is running to show its window.
     window_open_path: PathBuf,
 }
@@ -30,6 +31,7 @@ impl Instance {
 
         Self {
             app_lock: LockFile::open(&app_lock_path).expect("Failed to open app lock file"),
+            app_lock_path,
             window_open_path: dir.join("window.open"),
         }
     }
@@ -47,10 +49,8 @@ impl Instance {
     }
 
     /// Ask the running instance to show its window.
-    pub fn request_window(&self) {
-        if let Err(e) = fs::write(&self.window_open_path, "") {
-            error!("can't ask the running instance to show its window: {e}");
-        }
+    pub fn request_window(&self) -> io::Result<()> {
+        fs::write(&self.window_open_path, "")
     }
 
     /// Return true once for each request.
@@ -64,7 +64,7 @@ mod test {
     use super::*;
 
     fn test_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("fan-control-{name}-{}", std::process::id()));
+        let dir = Path::new("./.test/instance").join(name);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -80,8 +80,6 @@ mod test {
 
         drop(first);
         assert!(second.try_lock());
-
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -92,11 +90,9 @@ mod test {
         assert!(running.try_lock());
         assert!(!running.take_window_request());
 
-        Instance::in_dir(&dir).request_window();
+        Instance::in_dir(&dir).request_window().unwrap();
         assert!(running.take_window_request());
         assert!(!running.take_window_request());
-
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -104,10 +100,8 @@ mod test {
         let dir = test_dir("old-window-request");
 
         let mut instance = Instance::in_dir(&dir);
-        instance.request_window();
+        instance.request_window().unwrap();
         assert!(instance.try_lock());
         assert!(!instance.take_window_request());
-
-        fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -2,7 +2,7 @@
 // because it blocks all logs, from C# AND Rust
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{env, fs};
+use std::{env, fs, path::PathBuf};
 
 use args::Args;
 use clap::Parser;
@@ -32,11 +32,13 @@ mod integrated_test;
 pub enum Error {
     #[error(transparent)]
     Hardware(#[from] hardware::HardwareError),
+    #[error("Another instance is already running. PID can be found in {0:?}")]
+    AlreadyRunning(PathBuf),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-fn setup_logs(args: &Args, dir_manager: &DirManager, keep_previous_logs: bool) {
+fn setup_logs(args: &Args, dir_manager: &DirManager) {
     let mut builder = env_logger::builder();
 
     fn filter_workspace_crates(
@@ -73,16 +75,12 @@ fn setup_logs(args: &Args, dir_manager: &DirManager, keep_previous_logs: bool) {
         unsafe {
             env::set_var("FAN_CONTROL_LOG_FILE", log_file_path);
         }
-        if !keep_previous_logs && let Err(e) = fs::write(log_file_path, "") {
-            warn!("can't clear the content of log file: {e}");
-        }
-
-        match fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log_file_path)
-        {
+        match fs::File::create(log_file_path) {
             Ok(log_file) => {
+                if let Err(e) = log_file.set_len(0) {
+                    warn!("can't clear the content of log file: {e}");
+                };
+
                 let pipe = env_logger::Target::Pipe(Box::new(log_file));
                 builder.target(pipe);
             }
@@ -106,26 +104,22 @@ fn try_run() -> Result<()> {
     let dir_manager = DirManager::new(&args.config_dir_path, &args.config_name);
 
     let mut instance = Instance::new(&dir_manager);
-    let already_running = !instance.try_lock();
+    let already_running = !args.serialize_hardware && !instance.try_lock();
 
-    // the instance that is running may be using the same log file
-    setup_logs(&args, &dir_manager, already_running);
+    #[cfg(feature = "ui")]
+    if already_running && !args.cli && instance.request_window().is_ok() {
+        return Ok(());
+    }
+
+    setup_logs(&args, &dir_manager);
 
     #[cfg(feature = "ui")]
     ui::localize::localize();
     data::localize::localize();
 
     // checked before using the hardware, because on Linux the fans are set to auto on exit
-    if already_running && !args.serialize_hardware {
-        #[cfg(feature = "ui")]
-        if !args.cli {
-            info!("fan-control is already running, asking it to show its window");
-            instance.request_window();
-            return Ok(());
-        }
-
-        error!("fan-control is already running");
-        return Ok(());
+    if already_running {
+        return Err(Error::AlreadyRunning(instance.app_lock_path));
     }
 
     let bridge = hardware::new()?;
