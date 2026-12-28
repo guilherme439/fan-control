@@ -11,7 +11,6 @@ use crate::dir_manager::DirManager;
 pub struct Instance {
     app_lock: LockFile,
     pub app_lock_path: PathBuf,
-    /// Created by a new instance, to ask the one that is running to show its window.
     window_open_path: PathBuf,
 }
 
@@ -48,12 +47,10 @@ impl Instance {
         locked
     }
 
-    /// Ask the running instance to show its window.
     pub fn request_window(&self) -> io::Result<()> {
         fs::write(&self.window_open_path, "")
     }
 
-    /// Return true once for each request.
     pub fn take_window_request(&self) -> bool {
         fs::remove_file(&self.window_open_path).is_ok()
     }
